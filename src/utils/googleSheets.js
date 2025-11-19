@@ -154,3 +154,82 @@ export const writeGoogleSheetViaAppsScript = async ({
   return await response.json();
 };
 
+/**
+ * Fetches values with hyperlinks from a Google Sheet via the Sheets API.
+ * This function uses the /get endpoint with includeGridData=true to retrieve
+ * cell data including hyperlinks that are hidden behind text.
+ *
+ * @param {Object} params
+ * @param {string} params.spreadsheetId - ID of the Google Spreadsheet.
+ * @param {string} [params.range='A:Z'] - A1-notation range to request (e.g. 'Sheet1!A1:D500').
+ * @param {string} [params.apiKey] - Optional API key; defaults to VITE_GOOGLE_API_KEY env value.
+ * @returns {Promise<Array<Array<{value: string, link: string|null}>>>} Two-dimensional array with cell values and links.
+ */
+export const fetchGoogleSheetWithLinks = async ({ spreadsheetId, range = 'A:Z', apiKey }) => {
+  if (!spreadsheetId) {
+    throw new Error('fetchGoogleSheetWithLinks: "spreadsheetId" is required');
+  }
+
+  const resolvedApiKey = 'AIzaSyBnf7XUEpqBLsIRGUuoJn-DhTs2MMwDJZ0';
+
+  if (!resolvedApiKey) {
+    throw new Error('fetchGoogleSheetWithLinks: Google API key not provided');
+  }
+
+  const encodedRange = encodeURIComponent(range);
+  const requestUrl = `${GOOGLE_SHEETS_API}/${spreadsheetId}?ranges=${encodedRange}&includeGridData=true&key=${resolvedApiKey}`;
+
+  const response = await fetch(requestUrl);
+
+  if (!response.ok) {
+    const errorPayload = await response.text().catch(() => response.statusText);
+    throw new Error(`fetchGoogleSheetWithLinks: Request failed (${response.status}) ${errorPayload}`);
+  }
+
+  const data = await response.json();
+  
+  // Парсим структуру ответа Google Sheets API
+  const result = [];
+  
+  if (data.sheets && data.sheets.length > 0) {
+    const sheet = data.sheets[0];
+    if (sheet.data && sheet.data.length > 0) {
+      const sheetData = sheet.data[0];
+      if (sheetData.rowData) {
+        for (const row of sheetData.rowData) {
+          const rowValues = [];
+          if (row.values) {
+            for (const cell of row.values) {
+              // Получаем значение ячейки
+              const value = cell.formattedValue || 
+                           (cell.effectiveValue?.stringValue) ||
+                           (cell.effectiveValue?.numberValue?.toString()) ||
+                           (cell.effectiveValue?.boolValue?.toString()) ||
+                           '';
+              
+              // Получаем гиперссылку, если она есть
+              // Гиперссылка может быть в разных местах структуры API
+              let link = null;
+              if (cell.hyperlink) {
+                link = cell.hyperlink;
+              } else if (cell.userEnteredValue?.hyperlink) {
+                link = cell.userEnteredValue.hyperlink;
+              } else if (cell.effectiveValue?.hyperlink) {
+                link = cell.effectiveValue.hyperlink;
+              }
+              
+              rowValues.push({ value, link });
+            }
+          } else {
+            // Если строка пустая, добавляем пустой массив
+            rowValues.push({ value: '', link: null });
+          }
+          result.push(rowValues);
+        }
+      }
+    }
+  }
+  
+  return result;
+};
+

@@ -119,6 +119,7 @@ export const Home = ({ id, fetchedUser }) => {
       <Group header={<Header size="s">Goods</Header>}>
         <div className="goods-container">
           {renderGoods()}
+          <Button onClick={() => routeNavigator.go('/kartoteka')}>На главную</Button>
         </div>
       </Group>
     </Panel>
